@@ -6927,6 +6927,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     if(Math.abs(cr)>=1) return '≈ '+(Math.round(cr*100)/100)+' '+L('কোটি কয়েন','Cr coins');
     return '≈ '+(Math.round(coins/1e5*100)/100)+' '+L('লক্ষ কয়েন','Lakh coins');
   }
+  /* আসল নাম বের করা: সংখ্যা, কোটি/লক্ষ/কয়েন, "এর কাছে" ইত্যাদি বাদ */
+  var NOISE=/(কোটি|কুটি|লক্ষ|লাখ|হাজার|কয়েন|কয়েন|টাকা|কাছ\s*থেকে|কাছে|থেকে|পাবো|পাব|পাওনা|বাকি|crores?|cr|lakhs?|lacs?|coins?|tk|taka)/gi;
+  function baseName(nm){
+    var b=String(nm||'').replace(/[0-9০-৯.,]+/g,' ').replace(NOISE,' ').replace(/[\-–—:()\[\]_#*/|+]+/g,' ').replace(/\s+/g,' ').trim();
+    return b||String(nm||'').trim();
+  }
+  var PRE=/^(মো|মোঃ|মোহাম্মদ|মুহাম্মদ|md|mr|mrs|ms|মিসেস|মিস্টার|শ্রী)\.?$/i;
+  function firstName(nm){ // নামের প্রথম শব্দই আসল নাম; পরে আপু/ভাই/যা-ই থাকুক
+    var w=baseName(nm).split(' ').filter(Boolean);
+    while(w.length>1&&PRE.test(w[0])) w.shift();
+    return w[0]||baseName(nm);
+  }
+  function keyOf(b){return String(b||'').toLowerCase().replace(/\u0981/g,'').replace(/\s+/g,'');}
+  function poss(k){var m=k.match(/^(.+?)(ের|এর|র|'s)$/); return m?m[1]:'';}
   var COLORS=['#6366f1','#ec4899','#f97316','#22c55e','#06b6d4','#a855f7','#ef4444','#eab308'];
   function color(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return COLORS[h%COLORS.length];}
   window.toggleCust=function(k){open[k]=!open[k];renderCustSummary();};
@@ -6945,14 +6959,25 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   window.renderCustSummary=function(){
     var box=document.getElementById('csList'); if(!box||typeof appData==='undefined') return;
     var all=appData.sales||[], map={}, noName=L('(নাম ছাড়া)','(No name)');
+    var keys={}; all.forEach(function(x){var nm=nameOf(x.note); if(nm) keys[keyOf(firstName(nm))]=1;});
+    function gk(nm){ if(!nm) return ''; var k=keyOf(firstName(nm)), p=poss(k); return (p&&keys[p])?p:k; }
+    var dn={};
     all.forEach(function(x){
-      var nm=nameOf(x.note), key=(nm||'').toLowerCase();
+      var nm=nameOf(x.note), key=gk(nm);
+      if(nm){var b=firstName(nm),bk=keyOf(b);(dn[key]=dn[key]||{});if(bk===key) dn[key][b]=(dn[key][b]||0)+1;}
       var c=map[key]||(map[key]={name:nm||noName,due:0,adv:0,sold:0,n:0,dues:[],last:0});
       c.n++; var t=new Date(x.collectedDate||x.date).getTime()||0; if(t>c.last)c.last=t;
       if(x.isDue){c.due+=x.amount;c.sold+=x.amount;c.dues.push(x);}
       else if(x.isAdvance){c.adv+=x.amount;}
       else c.sold+=x.amount;
     });
+    Object.keys(map).forEach(function(k){
+      if(!k) return; var d=dn[k]||{}, best='', bn=-1;
+      Object.keys(d).forEach(function(b){ if(d[b]>bn||(d[b]===bn&&b.length>best.length)){best=b;bn=d[b];} });
+      map[k].name=best||map[k].name;
+    });
+    groupDues=map;
+    (function(){var P=appData.custPics||{};Object.keys(map).forEach(function(k){var o=map[k].name.toLowerCase();if(k&&!P[k]&&P[o]){P[k]=P[o];}});})();
     var pics=appData.custPics||{};
     var dl=document.getElementById('csNames'); if(dl){dl.innerHTML=Object.keys(map).filter(function(k){return k;}).map(function(k){return '<option value="'+esc(map[k].name)+'">';}).join('');}
     var mode=(document.getElementById('csMode')||{}).value||'due';
@@ -6968,7 +6993,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     box.innerHTML=list.map(function(o){
       var c=o.c,k=encodeURIComponent(o.k),isOpen=open[o.k]?' open':'';
       var lines=c.dues.slice().sort(function(a,b){return new Date(a.date)-new Date(b.date);}).map(function(d){
-        return '<div class="cs-ln"><div><b>৳ '+fmt(d.amount)+'</b> <i>'+new Date(d.date).toLocaleDateString()+'</i></div><div style="display:flex;align-items:center;gap:6px"><i>'+(coinText(d.amount)||'')+'</i><button class="cs-b" onclick="markDueAsPaid('+d.id+')">'+L('আদায়','Collect')+'</button></div></div>';
+        return '<div class="cs-ln"><div><b>৳ '+fmt(d.amount)+'</b> <i style="opacity:.8">'+esc(nameOf(d.note))+'</i> <i>'+new Date(d.date).toLocaleDateString()+'</i></div><div style="display:flex;align-items:center;gap:6px"><i>'+(coinText(d.amount)||'')+'</i><button class="cs-b" onclick="markDueAsPaid('+d.id+')">'+L('আদায়','Collect')+'</button></div></div>';
       }).join('');
       var net=c.adv>0&&c.due>0?'<div class="cs-sum"><span>'+L('অগ্রিম বাদে নেট পাবো','Net after advance')+'</span><b>৳ '+fmt(Math.max(0,c.due-c.adv))+'</b></div>':'';
       return '<div class="cs-row'+isOpen+'"><div class="cs-main" onclick="toggleCust(decodeURIComponent(\''+k+'\'))">'+
@@ -6976,10 +7001,69 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         '<div class="cs-nm"><b>'+esc(c.name)+'</b><span>'+c.n+' '+L('টি এন্ট্রি','entries')+(c.dues.length?' • '+c.dues.length+' '+L('টি বাকি','dues'):'')+'</span></div>'+
         '<div class="cs-amt"><b class="'+(c.due>0?'text-danger':'')+'">'+(c.due>0?'৳ '+fmt(c.due):(c.adv>0?'<span style="color:var(--warning)">+৳ '+fmt(c.adv)+'</span>':'৳ 0'))+'</b><small>'+(c.due>0?(coinText(c.due)||''):(c.adv>0?L('অগ্রিম','advance'):''))+'</small></div></div>'+
         '<div class="cs-det"><div class="cs-pic">'+(o.k?'<button class="cs-b2" onclick="pickCustPic(decodeURIComponent(\''+k+'\'))">📷 '+(pics[o.k]?L('ছবি বদলান','Change photo'):L('ছবি লাগান','Add photo'))+'</button>'+(pics[o.k]?'<button class="cs-b2 d" onclick="delCustPic(decodeURIComponent(\''+k+'\'))">🗑 '+L('ছবি মুছুন','Remove')+'</button>':''):'')+'</div>'+lines+
+        (c.dues.length>1?'<button class="cs-b" style="width:100%;padding:9px;font-size:12px;margin-top:8px;border-radius:12px" onclick="collectGroup(decodeURIComponent(\''+k+'\'))">💵 '+L('একত্রে আদায়','Collect together')+' (৳ '+fmt(c.due)+')</button>':'')+
         '<div class="cs-sum"><span>'+L('মোট বিক্রয় (ক্যাশ + বাকি)','Total sold (cash + due)')+'</span><b>৳ '+fmt(c.sold)+'</b></div>'+
         '<div class="cs-sum"><span>'+L('কয়েন (রেট অনুযায়ী)','Coins at rate')+'</span><b>'+(coinText(c.sold).replace('≈ ','')||'—')+'</b></div>'+
         (c.adv>0?'<div class="cs-sum"><span>'+L('অগ্রিম জমা','Advance')+'</span><b style="color:var(--warning)">৳ '+fmt(c.adv)+'</b></div>':'')+net+'</div></div>';
     }).join('');
+  };
+  var groupDues={}, gcKey=null;
+  function plan(dues,P){
+    var c=Math.round(P*100), arr=dues.map(function(d){return Math.round(d.amount*100);});
+    if(arr.length<=22){ // যে বাকিগুলো মিলিয়ে ঠিক এই টাকা হয় → সেগুলো পুরো আদায়
+      var pick=null;(function dfs(i,rem,ch){ if(pick) return; if(rem===0){pick=ch.slice();return;} if(i>=arr.length||rem<0) return;
+        ch.push(i);dfs(i+1,rem-arr[i],ch);ch.pop();dfs(i+1,rem,ch);})(0,c,[]);
+      if(pick&&pick.length) return {full:pick.map(function(i){return dues[i];}),part:null,pay:0};
+    }
+    var full=[],part=null,pay=0,rem=c;  // না মিললে পুরোনো থেকে ক্রমানুসারে
+    for(var i=0;i<arr.length&&rem>0;i++){ if(rem>=arr[i]){full.push(dues[i]);rem-=arr[i];} else {part=dues[i];pay=rem/100;rem=0;} }
+    return {full:full,part:part,pay:pay};
+  }
+  function gModal(){
+    var m=document.getElementById('modalCollectGroup'); if(m) return m;
+    m=document.createElement('div'); m.id='modalCollectGroup'; m.className='modal';
+    m.innerHTML='<div class="modal-content" style="text-align:center"><h3 style="margin-bottom:8px" id="cgTitle"></h3><p style="font-size:13px;font-weight:700;margin-bottom:12px"><span id="cgName"></span> • <span class="text-danger" id="cgTotal"></span></p>'+
+      '<div class="form-group"><label id="cgLbl"></label><input type="number" id="cgAmt" inputmode="decimal" style="text-align:center;font-size:20px" oninput="cgHint()" onkeydown="if(event.key===\'Enter\')cgConfirm()"></div>'+
+      '<p id="cgHint" style="font-size:12px;font-weight:600;margin-bottom:12px;min-height:16px"></p>'+
+      '<div style="display:flex;gap:10px"><button class="btn btn-add" style="flex:1" id="cgOk" onclick="cgConfirm()"></button><button class="btn btn-close" style="flex:1" id="cgNo" onclick="closeModal(\'modalCollectGroup\')"></button></div></div>';
+    document.body.appendChild(m); return m;
+  }
+  function gDues(){var g=groupDues[gcKey]; return g?g.dues.slice().sort(function(a,b){return new Date(a.date)-new Date(b.date);}):[];}
+  window.collectGroup=function(k){
+    gcKey=k; var g=groupDues[k]; if(!g) return; gModal();
+    document.getElementById('cgTitle').textContent=L('💵 একত্রে বাকি আদায়','💵 Collect together');
+    document.getElementById('cgName').textContent=g.name;
+    document.getElementById('cgTotal').textContent=L('মোট বাকি ','Total due ')+'৳ '+fmt(g.due);
+    document.getElementById('cgLbl').textContent=L('কত টাকা পেয়েছেন? (৳)','How much did you receive? (৳)');
+    document.getElementById('cgOk').textContent=L('আদায় করুন','Collect');
+    document.getElementById('cgNo').textContent=L('বাতিল','Cancel');
+    var a=document.getElementById('cgAmt'); a.value=r4(g.due); cgHint();
+    openModal('modalCollectGroup'); setTimeout(function(){a.focus();a.select();},150);
+  };
+  window.cgHint=function(){
+    var h=document.getElementById('cgHint'), g=groupDues[gcKey], P=parseFloat(document.getElementById('cgAmt').value);
+    if(!g||!P||P<=0){h.textContent='';return;}
+    if(P>g.due+1e-9){h.textContent=L('⚠️ মোট বাকির চেয়ে বেশি','⚠️ More than total due');h.style.color='var(--danger)';return;}
+    var pl=plan(gDues(),P), t=[];
+    if(pl.full.length) t.push(L('পুরো আদায়: ','Full: ')+pl.full.map(function(d){return '৳'+fmt(d.amount);}).join(', '));
+    if(pl.part) t.push(L('আংশিক: ৳','Partial: ৳')+fmt(pl.pay)+L(' (৳'+fmt(pl.part.amount)+' থেকে)',' (of ৳'+fmt(pl.part.amount)+')'));
+    t.push(L('বাকি থাকবে ৳','Remaining ৳')+fmt(r4(g.due-P)));
+    h.textContent=t.join(' • '); h.style.color=(Math.abs(P-g.due)<1e-9)?'var(--success)':'var(--warning)';
+  };
+  window.cgConfirm=function(){
+    var g=groupDues[gcKey], P=parseFloat(document.getElementById('cgAmt').value);
+    if(!g){closeModal('modalCollectGroup');return;}
+    if(!P||isNaN(P)||P<=0){showStandardAlert(L('সঠিক টাকার পরিমাণ লিখুন!','Enter valid amount!'));return;}
+    if(P>g.due+1e-9){showStandardAlert(L('বাকির চেয়ে বেশি টাকা দেওয়া যাবে না!','Amount cannot exceed the due!'));return;}
+    var pl=plan(gDues(),P), now=new Date().toISOString();
+    pl.full.forEach(function(s){s.isDue=false;s.collectedDate=now;s.note+=L(' (বাকি আদায়)',' (Due Collected)');});
+    if(pl.part&&pl.pay>0){
+      pl.part.amount=r4(pl.part.amount-pl.pay);
+      appData.sales.push({id:Date.now()+Math.floor(Math.random()*1000),isAdvance:false,isDue:false,note:(pl.part.note||'')+L(' (আংশিক আদায়)',' (Partial collected)'),amount:pl.pay,date:pl.part.date,collectedDate:now});
+    }
+    var rem=r4(g.due-P); closeModal('modalCollectGroup'); gcKey=null;
+    saveData(); try{buzz(30);}catch(e){} renderSalesList(); try{refreshViews();}catch(e){}
+    showStandardAlert(rem>0?L('৳ '+fmt(P)+' আদায় হয়েছে। বাকি আছে ৳ '+fmt(rem),'৳ '+fmt(P)+' collected. Remaining ৳ '+fmt(rem)):L('সব বাকি আদায় হয়েছে!','All dues collected!'));
   };
   function strip(){
     var all=appData.sales||[],td=new Date().toDateString(),cash=0,nd=0,due=0;
