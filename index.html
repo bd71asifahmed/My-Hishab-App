@@ -519,6 +519,21 @@
             </div>
         </div>
 
+        <div class="pro-card set-acc" id="acc-anim">
+            <div class="set-acc-h" onclick="this.parentNode.classList.toggle('open')">
+                <div class="set-acc-t">
+                    <span class="set-acc-title" data-bn="✨ এনিমেশন" data-en="✨ Animations"></span>
+                    <div class="set-acc-sum" id="sum-anim"></div>
+                </div>
+            </div>
+            <div class="set-acc-b">
+                <div style="display:flex; gap:10px;">
+                    <button class="mini-btn anim-btn" data-v="1" style="flex:1" onclick="setAnim(1)" data-bn="চালু" data-en="On"></button>
+                    <button class="mini-btn anim-btn" data-v="0" style="flex:1" onclick="setAnim(0)" data-bn="বন্ধ" data-en="Off"></button>
+                </div>
+                <p style="font-size:11px; color:var(--text-muted); margin-top:8px;" data-bn="বন্ধ রাখলে সব চলমান এনিমেশন থামবে, স্ক্রল ও ব্যাটারি হালকা থাকবে। চালু করলে আগের মতো ঝলমলে।" data-en="Off stops all running animations for smoother scrolling and less battery."></p>
+            </div>
+        </div>
         <div class="pro-card set-acc" id="acc-gridcols">
             <div class="set-acc-h" onclick="this.parentNode.classList.toggle('open')">
                 <div class="set-acc-t">
@@ -1638,12 +1653,12 @@
     function saveWorkSel() {
         const picked = Array.from(document.querySelectorAll('#workSelList input:checked')).map(c => c.value);
         appData.workIds = appData.ids.filter(a => picked.indexOf(String(a.id)) !== -1).map(a => a.id);
-        saveData(); closeModal('modalWorkSel'); renderDashboard(); buzz(25);
+        saveData(); closeModal('modalWorkSel'); renderDashboard(); renderIDs(); buzz(25);
         showToast(cl('✅ ' + appData.workIds.length + 'টি আইডি বাছাই করা হলো', '✅ ' + appData.workIds.length + ' IDs selected'));
     }
     function workSelAuto() {
         appData.workIds = null;
-        saveData(); closeModal('modalWorkSel'); renderDashboard(); buzz(25);
+        saveData(); closeModal('modalWorkSel'); renderDashboard(); renderIDs(); buzz(25);
         showToast(cl('🔄 অটো মোড চালু হলো', '🔄 Auto mode on'));
     }
 
@@ -1751,7 +1766,7 @@
         }
         const h = document.getElementById('idSubHint');
         if (h) h.textContent = sub > 0
-            ? cl('⚠️ মাইনাস মোড চালু — প্রতিটি আইডির ব্যালেন্স থেকে ' + formatBD(sub) + ' বাদ দিয়ে দেখানো হচ্ছে। আসল ব্যালেন্স অপরিবর্তিত।', '⚠️ MINUS MODE ON — showing every ID balance minus ' + formatBD(sub) + '. Real balances are unchanged.')
+            ? cl('⚠️ মাইনাস মোড চালু — শুধু বাছাই করা ' + getWorkList().length + 'টি আইডির ব্যালেন্স থেকে ' + formatBD(sub) + ' বাদ দিয়ে দেখানো হচ্ছে। আসল ব্যালেন্স অপরিবর্তিত।', '⚠️ MINUS MODE ON — only the ' + getWorkList().length + ' selected IDs show balance minus ' + formatBD(sub) + '. Real balances are unchanged.')
             : cl('খালি রাখলে আসল ব্যালেন্স দেখাবে।', 'Leave empty to see the real balances.');
     }
     function noteLabel(n) {
@@ -3800,7 +3815,7 @@
         totalWalletBal = r4(totalWalletBal);
 
         animateNum(document.getElementById('globalDashBal'), totalWalletBal);
-        animateNum(document.getElementById('globalIdBal'), r4(totalWalletBal - getIdSub() * _sids.length));
+        animateNum(document.getElementById('globalIdBal'), r4(totalWalletBal - getIdSub() * getWorkList().length));
         (function () {
             const t0 = startOfDay(new Date());
             let net = 0;
@@ -3812,7 +3827,7 @@
             const arrow = net > 0 ? '▲ +' : (net < 0 ? '▼ -' : '');
             const html = `<span class="tgb-chip ${cls}">${arrow}${formatBD(Math.abs(net))} ${cl('আজ', 'today')}</span><span class="tgb-chip">≈ ৳ ${fmtTk(tk)}</span><span class="tgb-chip">🪪 ${_sids.length} ${cl('আইডি', 'IDs')}</span>`;
             const _sub = getIdSub();
-            const subChip = _sub > 0 ? `<span class="tgb-chip down">➖ ${formatBD(_sub)} ${cl('প্রতি আইডি', 'per ID')}</span>` : '';
+            const subChip = _sub > 0 ? `<span class="tgb-chip down">➖ ${formatBD(_sub)} × ${getWorkList().length} ${cl('বাছাই করা আইডি', 'selected IDs')}</span>` : '';
             const eD = document.getElementById('tgbSubDash'); if (eD) eD.innerHTML = html;
             const eI = document.getElementById('tgbSubIds'); if (eI) eI.innerHTML = html + subChip;
         })();
@@ -4007,6 +4022,7 @@
         updateIdSubUI();
         try { updateExHidBtn(); } catch (e) {}
         const _sub = getIdSub();
+        const _wsSet = new Set(getWorkList().map(a => String(a.id)));
         const container = document.getElementById('idContainer');
         container.innerHTML = '';
         container.classList.toggle('compact', !!appData.compact);
@@ -4068,7 +4084,7 @@
             const tot = groupList.reduce((a, x) => a + x.balance, 0);
             const groupHeader = document.createElement('div');
             groupHeader.className = 'id-group-header';
-            groupHeader.innerHTML = `<span class="grp-dot" style="background:hsl(${hueOf(cat)},70%,55%)"></span><span class="grp-name" data-cat="${esc(cat)}" onclick="openCatManage(this.getAttribute('data-cat'))" style="cursor:pointer;">${esc(catLabel(cat))}</span>${catLogoHtml(cat)}${_tt[cat] ? '' : `<span class="grp-count">${groupList.length}</span>`}${_tt[cat] ? `<span class="grp-done ${_dn[cat] === _tt[cat] ? 'all' : ''}">✓ ${_dn[cat] || 0}/${_tt[cat]}</span>` : ''}<i class="grp-line"></i><span class="grp-total">${formatBD(r4(tot - _sub * groupList.length))}</span><button type="button" class="mini-btn grp-pick ${_hiddenCnt[cat] ? 'on' : ''}" data-cat="${esc(cat)}" onclick="event.stopPropagation(); openCatSel(this.getAttribute('data-cat'))">🎯${_hiddenCnt[cat] ? ' ' + groupList.length + '/' + (groupList.length + _hiddenCnt[cat]) : ''}</button><button type="button" class="mini-btn grp-mv" data-cat="${esc(cat)}" ${gi === 0 ? 'disabled' : ''} onclick="event.stopPropagation(); cmCatShift(this.getAttribute('data-cat'), -1)"><span class="px-ic"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span></button><button type="button" class="mini-btn grp-mv" data-cat="${esc(cat)}" ${gi === groupOrder.length - 1 ? 'disabled' : ''} onclick="event.stopPropagation(); cmCatShift(this.getAttribute('data-cat'), 1)"><span class="px-ic"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></button><button type="button" class="mini-btn grp-edit" data-cat="${esc(cat)}" onclick="event.stopPropagation(); openCatManage(this.getAttribute('data-cat'))">✏️</button>`;
+            groupHeader.innerHTML = `<span class="grp-dot" style="background:hsl(${hueOf(cat)},70%,55%)"></span><span class="grp-name" data-cat="${esc(cat)}" onclick="openCatManage(this.getAttribute('data-cat'))" style="cursor:pointer;">${esc(catLabel(cat))}</span>${catLogoHtml(cat)}${_tt[cat] ? '' : `<span class="grp-count">${groupList.length}</span>`}${_tt[cat] ? `<span class="grp-done ${_dn[cat] === _tt[cat] ? 'all' : ''}">✓ ${_dn[cat] || 0}/${_tt[cat]}</span>` : ''}<i class="grp-line"></i><span class="grp-total">${formatBD(r4(tot - _sub * groupList.filter(x => _wsSet.has(String(x.id))).length))}</span><button type="button" class="mini-btn grp-pick ${_hiddenCnt[cat] ? 'on' : ''}" data-cat="${esc(cat)}" onclick="event.stopPropagation(); openCatSel(this.getAttribute('data-cat'))">🎯${_hiddenCnt[cat] ? ' ' + groupList.length + '/' + (groupList.length + _hiddenCnt[cat]) : ''}</button><button type="button" class="mini-btn grp-mv" data-cat="${esc(cat)}" ${gi === 0 ? 'disabled' : ''} onclick="event.stopPropagation(); cmCatShift(this.getAttribute('data-cat'), -1)"><span class="px-ic"><svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></span></button><button type="button" class="mini-btn grp-mv" data-cat="${esc(cat)}" ${gi === groupOrder.length - 1 ? 'disabled' : ''} onclick="event.stopPropagation(); cmCatShift(this.getAttribute('data-cat'), 1)"><span class="px-ic"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></button><button type="button" class="mini-btn grp-edit" data-cat="${esc(cat)}" onclick="event.stopPropagation(); openCatManage(this.getAttribute('data-cat'))">✏️</button>`;
             container.appendChild(groupHeader);
 
             const groupWrap = document.createElement('div');
@@ -4108,7 +4124,7 @@
                         </div>
                     </div>
                     <div class="id-bal">
-                        <h4>${formatBD(r4(id.balance - _sub))}</h4>
+                        <h4>${formatBD(r4(id.balance - (_wsSet.has(String(id.id)) ? _sub : 0)))}</h4>
                         ${svipLeftHtml(id)}
                         ${chgHtml(id)}
                     </div>
@@ -7105,6 +7121,59 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     upd(); setTimeout(upd,600); setTimeout(upd,1800);
   }
   if(document.readyState==='complete') setTimeout(start,200); else window.addEventListener('load',function(){setTimeout(start,200);});
+})();
+</script>
+
+<style id="perfFix1">
+/* স্ক্রল হালকা করা: আইডি কার্ডের অনন্ত এনিমেশন বন্ধ, ভারী ইফেক্ট ছাঁটা */
+body.anim-off *,body.anim-off *::before,body.anim-off *::after{animation:none !important}
+body.anim-off #idContainer .id-card,body.anim-off #idContainer .id-card *{transition:none !important}
+#idContainer .id-card{contain:layout style}
+.page{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+</style>
+<script>
+/* ব্যাকগ্রাউন্ড থেকে ফিরে এলে (অ্যাপ বন্ধ/রিলোড হলেও) ঠিক আগের জায়গা ও ফিল্টার ফেরত */
+(function(){
+  var K='hishab_resume_x', ready=false, tmr=null;
+  function ctl(){var o={};document.querySelectorAll('select[id],input[id]').forEach(function(e){
+    if(/password|file|checkbox|radio|button|hidden/.test(e.type)||/pin|pass|unlock/i.test(e.id)) return;
+    if(e.tagName==='SELECT'||/search|filter|month|mode|sort/i.test(e.id)) o[e.id]=e.value;});return o;}
+  function snap(){ if(!ready) return; try{
+    var p=document.querySelector('.page.active'); if(!p) return;
+    var sc={};document.querySelectorAll('.page').forEach(function(x){if(x.scrollTop>0)sc[x.id]=x.scrollTop;});
+    localStorage.setItem(K,JSON.stringify({t:Date.now(),page:p.id,sc:sc,ctl:ctl(),ws:window.scrollY||0}));}catch(e){} }
+  function later(){clearTimeout(tmr);tmr=setTimeout(snap,300);}
+  ['scroll','click','change','input'].forEach(function(ev){document.addEventListener(ev,later,true);});
+  ['visibilitychange','pagehide','freeze','blur'].forEach(function(ev){(ev==='blur'?window:document).addEventListener(ev,function(){if(ev==='visibilitychange'&&document.visibilityState!=='hidden')return;snap();});});
+  window.addEventListener('pagehide',snap);
+  function restore(){
+    var st=null;try{st=JSON.parse(localStorage.getItem(K)||'null');}catch(e){}
+    if(!st||Date.now()-st.t>3*864e5){ready=true;return;}
+    try{
+      if(st.page&&st.page!=='page-dash'&&st.page!=='page-id-detail'&&!document.querySelector('.page.active#'+st.page)){try{switchTab(st.page.replace('page-',''));}catch(e){}}
+      Object.keys(st.ctl||{}).forEach(function(id){var e=document.getElementById(id);if(!e||e.value===st.ctl[id])return;e.value=st.ctl[id];
+        try{e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));}catch(_){}});
+    }catch(e){}
+    var t0=Date.now();(function tick(){
+      var done=true;Object.keys(st.sc||{}).forEach(function(id){var el=document.getElementById(id);
+        if(!el||!el.classList.contains('active'))return; if(Math.abs(el.scrollTop-st.sc[id])>3){el.scrollTop=st.sc[id];done=false;}});
+      if(!done&&Date.now()-t0<6000) setTimeout(tick,150); else ready=true;
+    })();
+    setTimeout(function(){ready=true;},6200);
+  }
+  if(document.readyState==='complete') setTimeout(restore,700); else window.addEventListener('load',function(){setTimeout(restore,700);});
+})();
+</script>
+<script>
+(function(){
+  window.applyAnim=function(){try{
+    var on=appData.anim===1||appData.anim===true; document.body.classList.toggle('anim-off',!on);
+    document.querySelectorAll('.anim-btn').forEach(function(b){b.classList.toggle('on',(b.getAttribute('data-v')==='1')===on);b.style.outline=((b.getAttribute('data-v')==='1')===on)?'2px solid var(--primary)':'';});
+    var s=document.getElementById('sum-anim'); if(s) s.textContent=on?(appData.lang==='en'?'On':'চালু'):(appData.lang==='en'?'Off':'বন্ধ');}catch(e){}};
+  window.setAnim=function(v){appData.anim=v?1:0;try{saveData();}catch(e){} applyAnim();};
+  var a=window.applyUiStyle; if(typeof a==='function') window.applyUiStyle=function(){var r=a.apply(this,arguments);applyAnim();return r;};
+  document.body.classList.add('anim-off');
+  setTimeout(applyAnim,200); setTimeout(applyAnim,900);
 })();
 </script>
 </body>
