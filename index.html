@@ -197,6 +197,11 @@
         <div style="text-align:center; margin: 4px 0 16px;">
             <img id="detailAvatar" class="id-avatar" style="width:104px; height:104px; border-width:3px; box-shadow:0 6px 20px rgba(0,0,0,0.25);" alt="">
             <h2 id="detailNameBig" style="margin-top:10px; font-size:20px; word-break:break-word;"></h2>
+            <div id="detIdCodeRow" style="display:none; justify-content:center; align-items:center; gap:8px; margin-top:6px;">
+                <span style="font-size:12px; color:var(--text-muted); font-weight:700;" data-bn="আইডি কোড:" data-en="ID code:"></span>
+                <b id="detIdCode" style="font-size:15px; letter-spacing:.5px; user-select:all; -webkit-text-fill-color:currentColor;"></b>
+                <button type="button" class="mini-btn" id="detIdCodeCopy" onclick="copyIdCode()" style="padding:5px 10px; font-size:12px;" data-bn="📋 কপি" data-en="📋 Copy"></button>
+            </div>
             <div id="detailClone" style="display:flex; justify-content:center; margin-top:6px;"></div>
             <img id="detailSvip" class="svip-detail" alt="SVIP" style="display:none;">
             <div id="detailSvipLeft" class="svip-left"></div>
@@ -970,6 +975,7 @@
 
 <div id="modalSalesLock" class="modal">
     <div class="modal-content" style="text-align: center;">
+        <img id="lockLogo" src="icon-192.png" alt="" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%236366f1%27/%3E%3Cpath d=%27M16 22h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z%27 fill=%27%23fff%27/%3E%3Ccircle cx=%2742%27 cy=%2735%27 r=%273.5%27 fill=%27%236366f1%27/%3E%3C/svg%3E'" style="width:64px;height:64px;border-radius:16px;display:block;margin:0 auto 10px;box-shadow:0 4px 14px rgba(0,0,0,.35);object-fit:cover;">
         <h3 style="margin-bottom: 10px;" id="lockTitle">🔒 পিন নম্বর দিন</h3>
         <p style="color: var(--text-muted); margin-bottom: 14px; font-size: 12px;" id="lockDesc">সেলস লেজার সুরক্ষিত রয়েছে।</p>
         <button class="btn btn-update" style="display: none;" onclick="unlockWithFingerprint()" id="fpUnlockBtn"></button>
@@ -1050,6 +1056,10 @@
         <div class="form-group">
             <label id="t-modalName">আইডির নাম</label>
             <input type="text" id="inName" placeholder="e.g. Account Name 1">
+        </div>
+        <div class="form-group">
+            <label id="t-modalIdCode" data-bn="আইডি কোড" data-en="ID code">আইডি কোড</label>
+            <input type="text" id="inIdCode" autocomplete="off" placeholder="যেমন 12345678">
         </div>
         <div class="form-group">
             <label data-bn="🌍 দেশ / সার্ভার" data-en="🌍 Country / Server"></label>
@@ -2991,8 +3001,8 @@
         document.getElementById('salesUnlockPin').value = '';
         setErr('salesUnlockError', '');
         document.getElementById('fpUnlockBtn').style.display = fpEnabled() ? 'flex' : 'none';
+        if (fpEnabled()) unlockWithFingerprint();   // ট্যাপের সঙ্গে সঙ্গেই, কোনো দেরি ছাড়া
         openModal('modalSalesLock');
-        if (fpEnabled()) setTimeout(unlockWithFingerprint, 350);
     }
 
     function onSalesUnlocked() {
@@ -3020,7 +3030,7 @@
         try {
             const cred = await navigator.credentials.create({ publicKey: {
                 challenge: crypto.getRandomValues(new Uint8Array(32)),
-                rp: { name: 'Pro Ledger' },
+                rp: { name: 'Pro Ledger & Account Manager' },
                 user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'ledger-owner', displayName: 'Ledger Owner' },
                 pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
                 authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
@@ -3057,7 +3067,7 @@
                 challenge: crypto.getRandomValues(new Uint8Array(32)),
                 allowCredentials: [{ type: 'public-key', id: b64ToBytes(id), transports: ['internal'] }],
                 userVerification: 'required',
-                timeout: 60000
+                timeout: 30000
             } });
             if (document.getElementById('modalSalesLock').classList.contains('show')) onSalesUnlocked();
         } catch (e) {
@@ -4233,6 +4243,7 @@
         document.getElementById('detailName').innerHTML = esc(acc.name) + flagHtml(acc);
         document.getElementById('detailAvatar').src = avatarOf(acc);
         document.getElementById('detailNameBig').textContent = acc.name;
+        (function () { const r = document.getElementById('detIdCodeRow'); if (!r) return; r.style.display = acc.idCode ? 'flex' : 'none'; document.getElementById('detIdCode').textContent = acc.idCode || ''; })();
         (function () { const dc = document.getElementById('detailClone'); if (dc) dc.innerHTML = cloneTagHtml(acc, true); })();
         (function () { const sv = document.getElementById('detailSvip'); if (sv) { sv.src = SVIP_IMG; sv.style.display = acc.svip ? 'inline-block' : 'none'; sv.classList.toggle('exp', svipExpired(acc)); } try { refreshSvipLeft(); } catch (e) {} })();
         document.getElementById('detCategory').textContent = acc.category || '-';
@@ -4444,6 +4455,7 @@
             document.getElementById('inName').value = '';
             document.getElementById('inEmail').value = '';
             document.getElementById('inPhone').value = '';
+            document.getElementById('inIdCode').value = '';
             document.getElementById('inFamily').value = '';
             document.getElementById('inCountry').value = '';
             document.getElementById('inCategory').value = '';
@@ -4469,6 +4481,14 @@
         m._ct = setTimeout(() => { m.classList.remove('show', 'closing'); }, 200);
     }
 
+    function copyIdCode() {
+        const acc = appData.ids.find(item => item.id === currentOpenId);
+        const t = acc && acc.idCode; if (!t) return;
+        const ok = () => { try { showToast(cl('✅ আইডি কোড কপি হয়েছে', '✅ ID code copied')); } catch (e) {} try { buzz(20); } catch (e) {} };
+        const fb = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;left:-999px'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} ta.remove(); };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+    }
+
     function openEditIDModal() {
         const acc = appData.ids.find(item => item.id === currentOpenId);
         if (!acc) return;
@@ -4477,6 +4497,7 @@
         document.getElementById('inName').value = acc.name;
         document.getElementById('inEmail').value = acc.email || '';
         document.getElementById('inPhone').value = acc.phone || '';
+        document.getElementById('inIdCode').value = acc.idCode || '';
         document.getElementById('inFamily').value = acc.family || '';
         document.getElementById('inCountry').value = acc.country || '';
         document.getElementById('inCategory').value = acc.category || '';
@@ -4510,6 +4531,7 @@
         const name = document.getElementById('inName').value.trim();
         const email = document.getElementById('inEmail').value.trim();
         const phone = document.getElementById('inPhone').value.trim();
+        const idCode = document.getElementById('inIdCode').value.trim();
         const initBalRaw = document.getElementById('inInitBal').value;
         const initBal = parseFloat(initBalRaw);
         let category = document.getElementById('inCategory').value.trim() || cl('অন্যান্য', 'Other');
@@ -4535,7 +4557,7 @@
         if (editId) {
             const acc = appData.ids.find(item => item.id == editId);
             if (acc) {
-                acc.name = name; acc.email = email; acc.phone = phone; acc.family = family; acc.country = country; acc.cloneApp = cloneApp; acc.cloneNo = cloneNo; acc.category = category; acc.svip = svipVal; acc.svipExp = svipExpVal;
+                acc.name = name; acc.idCode = idCode; acc.email = email; acc.phone = phone; acc.family = family; acc.country = country; acc.cloneApp = cloneApp; acc.cloneNo = cloneNo; acc.category = category; acc.svip = svipVal; acc.svipExp = svipExpVal;
                 if (avatarData) acc.avatar = avatarData;
                 if (initBalRaw !== '' && !isNaN(initBal)) {
                     if (!acc.transactions) acc.transactions = [];
@@ -4551,7 +4573,7 @@
             const nowIso = new Date().toISOString();
             const safeInit = isNaN(initBal) ? 0 : initBal;
             const newAcc = {
-                id: Date.now(), name: name, email: email, phone: phone, family: family, country: country, cloneApp: cloneApp, cloneNo: cloneNo, category: category, svip: svipVal, svipExp: svipExpVal,
+                id: Date.now(), name: name, idCode: idCode, email: email, phone: phone, family: family, country: country, cloneApp: cloneApp, cloneNo: cloneNo, category: category, svip: svipVal, svipExp: svipExpVal,
                 balance: r4(safeInit), avatar: avatarData || '', lastUpdated: null,
                 transactions: safeInit > 0 ? [{ id: Date.now() + 1, type: 'in', amount: safeInit, note: 'Opening Balance', date: nowIso, isOpening: true }] : []
             };
